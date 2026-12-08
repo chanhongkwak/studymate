@@ -1,19 +1,24 @@
 param(
     [switch]$IncludeRegression,
     [string]$JavaHome = $env:JAVA_HOME,
-    [ValidateSet('Mvp', 'Meeting')]
+    [ValidateSet('Mvp', 'Meeting', 'MemberStudy')]
     [string]$Suite = 'Mvp'
 )
 
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
-$issue = if ($Suite -eq 'Meeting') { 'issue42' } else { 'issue96' }
-$primaryDatabase = if ($Suite -eq 'Meeting') { 'meeting_api_test' } else { 'mvp_flow_test' }
-$package = if ($Suite -eq 'Meeting') { 'meeting' } else { 'mvp' }
+$suiteConfig = @{
+    Mvp = @{ Label = 'issue96'; Database = 'mvp_flow_test'; Package = 'mvp'; Port = 15441 }
+    Meeting = @{ Label = 'issue42'; Database = 'meeting_api_test'; Package = 'meeting'; Port = 15442 }
+    MemberStudy = @{ Label = 'member-study'; Database = 'member_study_test'; Package = 'memberstudy'; Port = 15443 }
+}[$Suite]
+$issue = $suiteConfig.Label
+$primaryDatabase = $suiteConfig.Database
+$package = $suiteConfig.Package
 $containerName = "studymate-${issue}-" + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $containerId = $null
 $savedEnvironment = @{}
-foreach ($name in @('JAVA_HOME', 'MVP_PG_TEST', 'MEETING_PG_TEST', 'RESERVATION_PG_TEST', 'WALLET_PG_TEST')) {
+foreach ($name in @('JAVA_HOME', 'MVP_PG_TEST', 'MEETING_PG_TEST', 'MEMBER_STUDY_PG_TEST', 'RESERVATION_PG_TEST', 'WALLET_PG_TEST')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
@@ -28,8 +33,8 @@ Push-Location $repository
 try {
     if ($JavaHome) { $env:JAVA_HOME = $JavaHome }
     Invoke-Docker -DockerArguments @('info', '--format', '{{.ServerVersion}}') | Out-Host
-    $ports = @(if ($Suite -eq 'Meeting') { 15442 } else { 15441 })
-    if ($IncludeRegression) { $ports = @($ports + @(55436, 55437, 15438, 55439, 15440, 15441, 15442) | Sort-Object -Unique) }
+    $ports = @($suiteConfig.Port)
+    if ($IncludeRegression) { $ports = @($ports + @(55436, 55437, 15438, 55439, 15440, 15441, 15442, 15443) | Sort-Object -Unique) }
     $dockerArguments = @('run', '--detach', '--name', $containerName,
         '--label', "studymate.test=$issue", '--tmpfs', '/var/lib/postgresql/data',
         '-e', "POSTGRES_DB=$primaryDatabase", '-e', 'POSTGRES_HOST_AUTH_METHOD=trust')
@@ -56,12 +61,13 @@ try {
 
     $env:MVP_PG_TEST = if ($Suite -eq 'Mvp') { 'true' } else { 'false' }
     $env:MEETING_PG_TEST = if ($Suite -eq 'Meeting') { 'true' } else { 'false' }
+    $env:MEMBER_STUDY_PG_TEST = if ($Suite -eq 'MemberStudy') { 'true' } else { 'false' }
     $env:RESERVATION_PG_TEST = 'false'
     $env:WALLET_PG_TEST = 'false'
     $gradleArguments = @('test', '--rerun-tasks', '--console=plain', '--tests', "com.studymate.${package}.*")
     if ($IncludeRegression) {
         foreach ($database in @('wallet_test', 'reservation_test', 'reservation_read_test',
-                'reservation_cancel_test', 'reservation_qr_test', 'mvp_flow_test', 'meeting_api_test')) {
+                'reservation_cancel_test', 'reservation_qr_test', 'mvp_flow_test', 'meeting_api_test', 'member_study_test')) {
             if ($database -eq $primaryDatabase) { continue }
             Invoke-Docker -DockerArguments @('exec', $containerId, 'createdb', '-U', 'postgres', $database) | Out-Host
         }
@@ -69,7 +75,8 @@ try {
         $env:WALLET_PG_TEST = 'true'
         $env:MVP_PG_TEST = 'true'
         $env:MEETING_PG_TEST = 'true'
-        foreach ($regressionPackage in @('reservation', 'wallet', 'auth', 'global', 'mvp', 'meeting')) {
+        $env:MEMBER_STUDY_PG_TEST = 'true'
+        foreach ($regressionPackage in @('reservation', 'wallet', 'auth', 'global', 'mvp', 'meeting', 'memberstudy')) {
             if ($regressionPackage -eq $package) { continue }
             $gradleArguments += @('--tests', "com.studymate.${regressionPackage}.*")
         }

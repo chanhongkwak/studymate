@@ -137,9 +137,17 @@ class ReservationCancelPostgresIntegrationTest {
         book(); assertThrows(ForbiddenException.class, () -> service.cancel(studyId, booked.id(), people.get(1)));
         assertNotCanceled();
     }
-    @Test void deletedLeaderCannotCancel() {
-        book(); memberService.deleteMember(leader);
+    @Test void legacyDeletedLeaderCannotCancel() {
+        book();
+        // Legacy/corrupt state fixture, not an allowed public account-deletion flow.
+        tx(() -> { em.find(Member.class, leader).delete(leader); return null; });
         assertThrows(NotFoundException.class, this::cancel); assertNotCanceled();
+    }
+    @Test void ongoingLeaderCannotDeleteAccountAndCanStillCancel() {
+        book();
+        assertThrows(ConflictException.class, () -> memberService.deleteMember(leader));
+        tx(() -> { assertNull(em.find(Member.class, leader).getDeletedAt()); return null; });
+        cancel(); assertCanceled();
     }
     @Test void suspendedLeaderCannotCancel() {
         book(); tx(() -> {
@@ -278,7 +286,7 @@ class ReservationCancelPostgresIntegrationTest {
     }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void leaderDeletedWhileCancelWaitsOnRoomIsRecheckedAndRefundsRollback(boolean absent) throws Exception {
+    void legacyLeaderDeletedWhileCancelWaitsOnRoomIsRecheckedAndRefundsRollback(boolean absent) throws Exception {
         if (absent) {
             tx(() -> {
                 em.createQuery("delete from MeetingRsvp r where r.meetingId=:id and r.memberId=:member")
@@ -291,7 +299,8 @@ class ReservationCancelPostgresIntegrationTest {
             Future<Object> worker = tx(() -> {
                 rooms.findByIdForUpdate(roomId).orElseThrow();
                 Future<Object> future = pool.submit(() -> { try { return cancel(); } catch (RuntimeException e) { return e; } });
-                awaitLockWait(); memberService.deleteMember(leader); return future;
+                // Simulate legacy data; account deletion service must not allow this state now.
+                awaitLockWait(); em.find(Member.class, leader).delete(leader); return future;
             });
             assertInstanceOf(NotFoundException.class, worker.get(20, TimeUnit.SECONDS)); assertNotCanceled();
         } finally { pool.shutdownNow(); assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS)); }

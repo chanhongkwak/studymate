@@ -51,9 +51,12 @@ public class StudyService {
             throw new IllegalArgumentException("회원 ID는 필수입니다.");
         }
 
-        Member member = memberRepository.findByIdAndDeletedAtIsNull(memberId)
-                .orElseThrow(() ->
-                        new NotFoundException("회원을 찾을 수 없습니다."));
+        Member member = memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new NotFoundException("회원을 찾을 수 없습니다."));
+
+        if (member.getDeletedAt() != null) {
+            throw new NotFoundException("회원을 찾을 수 없습니다.");
+        }
 
         if (member.getStatus() != MemberStatus.ACTIVE) {
             throw new ForbiddenException("활성 회원만 스터디를 생성할 수 있습니다.");
@@ -112,6 +115,19 @@ public class StudyService {
             throw new ForbiddenException("스터디장만 수정할 수 있습니다.");
         }
 
+        if (request.maxMembers() != null) {
+            long activeMemberCount =
+                    studyMemberRepository.countByStudyIdAndStatus(
+                            studyId,
+                            StudyMemberStatus.ACTIVE
+                    );
+
+            if (request.maxMembers() < activeMemberCount) {
+                throw new ConflictException(
+                        "스터디 정원은 현재 참여 인원보다 작을 수 없습니다."
+                );
+            }
+        }
         study.update(
                 request.title(),
                 request.description(),
@@ -311,8 +327,12 @@ public class StudyService {
             throw new ForbiddenException("그룹장만 위임할 수 있습니다.");
         }
 
-        Member newLeader = memberRepository.findByIdAndDeletedAtIsNull(request.newLeaderMemberId())
+        Member newLeader = memberRepository.findByIdForUpdate(request.newLeaderMemberId())
                 .orElseThrow(() -> new NotFoundException("위임 대상 회원을 찾을 수 없습니다."));
+
+        if (newLeader.getDeletedAt() != null) {
+            throw new NotFoundException("위임 대상 회원을 찾을 수 없습니다.");
+        }
 
         if (newLeader.getStatus() != MemberStatus.ACTIVE) {
             throw new ConflictException("활성 상태인 회원에게만 그룹장을 위임할 수 있습니다.");

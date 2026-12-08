@@ -1,6 +1,7 @@
 package com.studymate.study.infrastructure;
 
 import com.studymate.study.domain.Study;
+import com.studymate.study.domain.StudyStatus;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,4 +21,9 @@ public interface JpaStudyRepository extends JpaRepository<Study, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Study s where s.id = :id and s.deletedAt is null")
     Optional<Study> findByIdForUpdate(@Param("id") UUID id);
+
+    boolean existsByLeaderMemberIdAndDeletedAtIsNullAndStatusNot(
+            UUID leaderMemberId,
+            StudyStatus status
+    );
 }
