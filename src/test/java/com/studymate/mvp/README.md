@@ -17,6 +17,12 @@ Java 21과 Docker Desktop의 Linux 엔진이 필요하다. 저장소 루트에�
 .\scripts\test-mvp.ps1 -JavaHome 'C:\Users\User\.jdks\ms-21.0.10' -IncludeRegression
 ```
 
+#42 작업에서 실행 스크립트에 `-Suite Meeting`을 추가했다. 기본값은 `Mvp`이며,
+현재 `-IncludeRegression`은 #42 모임 API 테스트도 포함한다.
+추가 전용 DB는 `127.0.0.1:15442/meeting_api_test`이다.
+아래 178개 결과는 #96 완료 시점의 기록이며 #42 추가 후 결과는
+`../meeting/README.md`를 참고한다.
+
 스크립트는 고유 이름의 `postgres:16` 컨테이너를 만들고 데이터 디렉터리를
 tmpfs에 둔다. 기존 Compose 컨테이너·개발 DB·영구 볼륨은 사용하지 않는다.
 사용한 컨테이너는 성공·실패 시 `finally`에서 ID로 제거하고 환경변수는 복구한다.
