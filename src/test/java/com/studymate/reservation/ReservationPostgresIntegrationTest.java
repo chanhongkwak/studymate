@@ -624,10 +624,11 @@ class ReservationPostgresIntegrationTest {
                 () -> em.find(Room.class, roomId).update(null, 2, null, leader));
         assertInstanceOf(ConflictException.class, result); unchanged();
     }
-    @Test void payingLeaderDeletionAfterInitialReadIsObserved() throws Exception {
+    // Legacy/corrupt state fixture: the public deletion service now rejects ongoing leaders.
+    @Test void legacyPayingLeaderDeletionAfterInitialReadIsObserved() throws Exception {
         Object result = waitingReservation(
                 () -> branches.findByIdForUpdate(branchId).orElseThrow(),
-                () -> memberService.deleteMember(leader));
+                () -> em.find(Member.class, leader).delete(leader));
         assertInstanceOf(NotFoundException.class, result); unchanged();
     }
     void leaderAbsent() {
@@ -644,14 +645,14 @@ class ReservationPostgresIntegrationTest {
         assertTrue(result.participants().stream().noneMatch(p -> p.memberId().equals(leader)));
         assertStored(result, 3, 100, 3);
     }
-    @Test void absentLeaderDeletionAfterInitialReadIsObserved() throws Exception {
+    @Test void legacyAbsentLeaderDeletionAfterInitialReadIsObserved() throws Exception {
         leaderAbsent();
         Object result = waitingReservation(
                 () -> branches.findByIdForUpdate(branchId).orElseThrow(),
-                () -> memberService.deleteMember(leader));
+                () -> em.find(Member.class, leader).delete(leader));
         assertInstanceOf(NotFoundException.class, result); unchanged();
     }
-    @Test void leaderDeletionWaitsUntilSuccessfulReservationCommits() throws Exception {
+    @Test void leaderDeletionWaitsForReservationThenRejectsOngoingLeadership() throws Exception {
         leaderAbsent();
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
@@ -662,11 +663,12 @@ class ReservationPostgresIntegrationTest {
                 assertFalse(worker.isDone());
                 return worker;
             });
-            deletion.get(20, TimeUnit.SECONDS);
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> deletion.get(20, TimeUnit.SECONDS));
+            assertInstanceOf(ConflictException.class, failure.getCause());
             tx(() -> {
                 assertEquals(1, count("Reservation"));
                 assertEquals(3, count("WalletTransaction"));
-                assertNotNull(em.find(Member.class, leader).getDeletedAt());
+                assertNull(em.find(Member.class, leader).getDeletedAt());
                 return null;
             });
         } finally { pool.shutdownNow(); assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS)); }

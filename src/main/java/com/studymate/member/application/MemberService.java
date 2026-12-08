@@ -7,6 +7,7 @@ import com.studymate.member.application.dto.request.MemberUpdateRequest;
 import com.studymate.member.application.dto.response.MemberResponse;
 import com.studymate.member.domain.Member;
 import com.studymate.member.domain.MemberRepository;
+import com.studymate.study.domain.StudyRepository;
 import com.studymate.wallet.application.dto.request.WalletCreateRequest;
 import com.studymate.wallet.application.service.WalletService;
 import java.util.UUID;
@@ -21,12 +22,15 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final WalletService walletService;
+    private final StudyRepository studyRepository;
 
     @Transactional
     public MemberResponse createMember(MemberCreateRequest memberCreateRequest) {
         if (memberRepository.existsByEmail(memberCreateRequest.email())) {
             throw new ConflictException("이미 사용 중인 이메일입니다.");
         }
+
+        validateRawPassword(memberCreateRequest.password());
 
         String encodedPassword = passwordEncoder.encode(memberCreateRequest.password());
 
@@ -59,9 +63,13 @@ public class MemberService {
             throw new ConflictException("이미 사용 중인 이메일입니다.");
         }
 
-        String encodedPassword = memberUpdateRequest.password() == null
-                ? null
-                : passwordEncoder.encode(memberUpdateRequest.password());
+        String encodedPassword = null;
+
+        if (memberUpdateRequest.password() != null) {
+            validateRawPassword(memberUpdateRequest.password());
+            encodedPassword =
+                    passwordEncoder.encode(memberUpdateRequest.password());
+        }
 
         member.update(
                 memberUpdateRequest.email(),
@@ -94,6 +102,17 @@ public class MemberService {
             throw new NotFoundException("회원을 찾을 수 없습니다.");
         }
 
+        if(studyRepository.existManagedOngoingStudy(memberId)){
+            throw new ConflictException(
+                    "관리 중인 스터디가 있습니다. 그룹장 위임 또는 스터디 종료 후 탈퇴해 주세요."
+            );
+        }
         member.delete(memberId);
+    }
+
+    private void validateRawPassword(String password) {
+        if (password == null || password.isBlank()) {
+            throw new IllegalArgumentException("비밀번호는 필수입니다.");
+        }
     }
 }

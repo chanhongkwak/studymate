@@ -14,4 +14,6 @@ public interface StudyRepository {
     Page<Study> findAllByDeletedAtIsNull(Pageable pageable);
 
     Optional<Study> findByIdForUpdate(UUID id);
+
+    boolean existManagedOngoingStudy(UUID memberId);
 }

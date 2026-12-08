@@ -172,3 +172,17 @@ and verify persisted outcomes; they do not force every possible scheduling order
 Only tests and this document were changed. Reservation creation/cancellation and the
 full project test suite were not rerun. The two disposable review containers were
 removed after verification; the development database was not used.
+
+## Member/study policy regression update
+
+Ongoing study leaders now receive a conflict when deleting their account. The
+reservation lock-wait test expects that conflict after reservation commit and
+checks that the leader remains active. An additional cancellation test verifies
+that rejected account deletion leaves the leader able to cancel and receive refunds.
+Tests named `legacy...` deliberately persist a deleted leader directly to retain
+defensive checks for historical inconsistent data; they no longer treat public
+account deletion by an ongoing leader as valid. Ordinary member deletion tests
+continue to use the account service.
+
+Run the isolated combined suite with `scripts/test-mvp.ps1 -Suite MemberStudy
+-IncludeRegression -JavaHome <Java21 path>`; see `../memberstudy/README.md`.

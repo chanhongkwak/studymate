@@ -2,6 +2,7 @@ package com.studymate.study.infrastructure;
 
 import com.studymate.study.domain.Study;
 import com.studymate.study.domain.StudyRepository;
+import com.studymate.study.domain.StudyStatus;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -33,5 +34,13 @@ public class StudyRepositoryImpl implements StudyRepository {
     @Override
     public Optional<Study> findByIdForUpdate(UUID id) {
         return jpaStudyRepository.findByIdForUpdate(id);
+    }
+
+    @Override
+    public boolean existManagedOngoingStudy(UUID memberId) {
+        return jpaStudyRepository.existsByLeaderMemberIdAndDeletedAtIsNullAndStatusNot(
+                memberId,
+                StudyStatus.ENDED
+        );
     }
 }
