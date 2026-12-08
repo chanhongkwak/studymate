@@ -1,14 +1,19 @@
 param(
     [switch]$IncludeRegression,
-    [string]$JavaHome = $env:JAVA_HOME
+    [string]$JavaHome = $env:JAVA_HOME,
+    [ValidateSet('Mvp', 'Meeting')]
+    [string]$Suite = 'Mvp'
 )
 
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
-$containerName = 'studymate-issue96-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+$issue = if ($Suite -eq 'Meeting') { 'issue42' } else { 'issue96' }
+$primaryDatabase = if ($Suite -eq 'Meeting') { 'meeting_api_test' } else { 'mvp_flow_test' }
+$package = if ($Suite -eq 'Meeting') { 'meeting' } else { 'mvp' }
+$containerName = "studymate-${issue}-" + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $containerId = $null
 $savedEnvironment = @{}
-foreach ($name in @('JAVA_HOME', 'MVP_PG_TEST', 'RESERVATION_PG_TEST', 'WALLET_PG_TEST')) {
+foreach ($name in @('JAVA_HOME', 'MVP_PG_TEST', 'MEETING_PG_TEST', 'RESERVATION_PG_TEST', 'WALLET_PG_TEST')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
@@ -23,11 +28,11 @@ Push-Location $repository
 try {
     if ($JavaHome) { $env:JAVA_HOME = $JavaHome }
     Invoke-Docker -DockerArguments @('info', '--format', '{{.ServerVersion}}') | Out-Host
-    $ports = @(15441)
-    if ($IncludeRegression) { $ports += @(55436, 55437, 15438, 55439, 15440) }
+    $ports = @(if ($Suite -eq 'Meeting') { 15442 } else { 15441 })
+    if ($IncludeRegression) { $ports = @($ports + @(55436, 55437, 15438, 55439, 15440, 15441, 15442) | Sort-Object -Unique) }
     $dockerArguments = @('run', '--detach', '--name', $containerName,
-        '--label', 'studymate.test=issue96', '--tmpfs', '/var/lib/postgresql/data',
-        '-e', 'POSTGRES_DB=mvp_flow_test', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust')
+        '--label', "studymate.test=$issue", '--tmpfs', '/var/lib/postgresql/data',
+        '-e', "POSTGRES_DB=$primaryDatabase", '-e', 'POSTGRES_HOST_AUTH_METHOD=trust')
     foreach ($port in $ports) { $dockerArguments += @('-p', "127.0.0.1:${port}:5432") }
     $dockerArguments += 'postgres:16'
     # Fixed isolated ports are required by the existing tests. Docker refuses occupied ports.
@@ -35,7 +40,7 @@ try {
     $runOutput = & docker @dockerArguments
     $runExitCode = $LASTEXITCODE
     $candidate = & docker inspect --format '{{.Id}} {{index .Config.Labels "studymate.test"}}' $containerName 2>$null
-    if ($LASTEXITCODE -eq 0 -and $candidate -match '^([a-f0-9]{64}) issue96$') {
+    if ($LASTEXITCODE -eq 0 -and $candidate -match "^([a-f0-9]{64}) $issue`$") {
         $containerId = $Matches[1]
     }
     if ($runExitCode -ne 0 -or !$containerId) { throw 'Could not create the isolated PostgreSQL container.' }
@@ -43,30 +48,35 @@ try {
 
     $ready = $false
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
-        & docker exec $containerId pg_isready -U postgres -d mvp_flow_test *> $null
+        & docker exec $containerId pg_isready -U postgres -d $primaryDatabase *> $null
         if ($LASTEXITCODE -eq 0) { $ready = $true; break }
         Start-Sleep -Milliseconds 500
     }
     if (!$ready) { throw 'Temporary PostgreSQL did not become ready.' }
 
-    $env:MVP_PG_TEST = 'true'
+    $env:MVP_PG_TEST = if ($Suite -eq 'Mvp') { 'true' } else { 'false' }
+    $env:MEETING_PG_TEST = if ($Suite -eq 'Meeting') { 'true' } else { 'false' }
     $env:RESERVATION_PG_TEST = 'false'
     $env:WALLET_PG_TEST = 'false'
-    $gradleArguments = @('test', '--rerun-tasks', '--console=plain', '--tests', 'com.studymate.mvp.*')
+    $gradleArguments = @('test', '--rerun-tasks', '--console=plain', '--tests', "com.studymate.${package}.*")
     if ($IncludeRegression) {
         foreach ($database in @('wallet_test', 'reservation_test', 'reservation_read_test',
-                'reservation_cancel_test', 'reservation_qr_test')) {
+                'reservation_cancel_test', 'reservation_qr_test', 'mvp_flow_test', 'meeting_api_test')) {
+            if ($database -eq $primaryDatabase) { continue }
             Invoke-Docker -DockerArguments @('exec', $containerId, 'createdb', '-U', 'postgres', $database) | Out-Host
         }
         $env:RESERVATION_PG_TEST = 'true'
         $env:WALLET_PG_TEST = 'true'
-        foreach ($package in @('reservation', 'wallet', 'auth', 'global')) {
-            $gradleArguments += @('--tests', "com.studymate.${package}.*")
+        $env:MVP_PG_TEST = 'true'
+        $env:MEETING_PG_TEST = 'true'
+        foreach ($regressionPackage in @('reservation', 'wallet', 'auth', 'global', 'mvp', 'meeting')) {
+            if ($regressionPackage -eq $package) { continue }
+            $gradleArguments += @('--tests', "com.studymate.${regressionPackage}.*")
         }
     }
     # Never run unfiltered `test`: StudymateApplicationTests inherits the development datasource.
     & .\gradlew.bat @gradleArguments
-    if ($LASTEXITCODE -ne 0) { throw 'MVP tests failed. See build/reports/tests/test/index.html.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed. See build/reports/tests/test/index.html.' }
 } finally {
     try {
         if ($containerId) {
