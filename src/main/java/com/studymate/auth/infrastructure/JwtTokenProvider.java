@@ -21,7 +21,19 @@ public class JwtTokenProvider {
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.access-token-expiration-seconds}") long accessTokenExpirationSeconds
     ) {
-        this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalArgumentException("jwt.secret must not be blank");
+        }
+
+        byte[] keyBytes =
+                secret.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < 32) {
+            throw new IllegalArgumentException(
+                    "jwt.secret must be at least 32 bytes"
+            );
+        }
+
+        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
         this.accessTokenExpirationSeconds = accessTokenExpirationSeconds;
     }
 
