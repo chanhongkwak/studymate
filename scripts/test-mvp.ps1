@@ -44,9 +44,13 @@ try {
     # Record ownership immediately, including a container created before a port-bind failure.
     $runOutput = & docker @dockerArguments
     $runExitCode = $LASTEXITCODE
-    $candidate = & docker inspect --format '{{.Id}} {{index .Config.Labels "studymate.test"}}' $containerName 2>$null
-    if ($LASTEXITCODE -eq 0 -and $candidate -match "^([a-f0-9]{64}) $issue`$") {
-        $containerId = $Matches[1]
+    $info = docker inspect --type container $containerName |
+        ConvertFrom-Json
+
+    if ($LASTEXITCODE -eq 0 -and
+        $info.Config.Labels.'studymate.test' -eq $issue -and
+        $info.Id -match '^[a-f0-9]{64}$') {
+        $containerId = $info.Id
     }
     if ($runExitCode -ne 0 -or !$containerId) { throw 'Could not create the isolated PostgreSQL container.' }
     Write-Host "Temporary PostgreSQL: $containerName ($containerId)"
@@ -76,13 +80,28 @@ try {
         $env:MVP_PG_TEST = 'true'
         $env:MEETING_PG_TEST = 'true'
         $env:MEMBER_STUDY_PG_TEST = 'true'
-        foreach ($regressionPackage in @('reservation', 'wallet', 'auth', 'global', 'mvp', 'meeting', 'memberstudy')) {
+        foreach ($regressionPackage in @('reservation', 'wallet', 'auth', 'global', 'mvp', 'meeting', 'memberstudy', 'member')) {
             if ($regressionPackage -eq $package) { continue }
             $gradleArguments += @('--tests', "com.studymate.${regressionPackage}.*")
         }
     }
-    # Never run unfiltered `test`: StudymateApplicationTests inherits the development datasource.
-    & .\gradlew.bat @gradleArguments
+
+    $gradleWrapper = if ($IsLinux -or $IsMacOS) {
+        './gradlew'
+    } else {
+        '.\gradlew.bat'
+    }
+
+    if ($IsLinux -or $IsMacOS) {
+        & chmod +x $gradleWrapper
+
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Failed to grant Gradle Wrapper execute permission.'
+        }
+    }
+
+    & $gradleWrapper @gradleArguments
+
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed. See build/reports/tests/test/index.html.' }
 } finally {
     try {
