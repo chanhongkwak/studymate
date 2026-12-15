@@ -1,11 +1,13 @@
 # 앱 이미지 실행 검증
 
-PowerShell 7과 Docker Desktop의 Linux 엔진을 사용한다.
+Windows의 PowerShell 7.3 이상과 Docker Desktop의 Linux 엔진을 사용한다. 저장소 루트에서 먼저 [Dockerfile](../Dockerfile)로 현재 소스를 빌드한 뒤 [검증 스크립트](../scripts/test-app-container.ps1)를 실행한다.
 
 ```powershell
 docker build -t studymate:local .
 .\scripts\test-app-container.ps1
 ```
+
+성공 시 마지막에 `PASS: app container removed/recreated; identical member and wallet rows preserved`와 결과 폴더가 출력된다.
 
 스크립트는 기존 이미지 ID를 고정해 실행한다. 이미지를 재빌드하거나 푸시하지 않는다.
 다른 이미지를 검증하려면 `-Image <이미지 이름>`을 지정한다.
