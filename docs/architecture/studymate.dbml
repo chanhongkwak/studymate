@@ -1,0 +1,252 @@
+// StudyMate | PostgreSQL 16 | db/init/001_initial_schema.sql
+// 시각화 전용. Ref는 서비스의 논리 관계이며 원본 SQL에는 FK가 없다.
+// 감사용 UUID는 생략 없이 표시하되 연결하지 않는다. 이 파일을 DDL로 배포하지 않는다.
+Project StudyMate {
+  database_type: 'PostgreSQL'
+  Note: '회원과 스터디, 모임, 예약, QR 출결 및 MC 지갑의 논리 관계도'
+}
+
+// 회원 · 스터디
+Table members [headercolor: #3465A4] {
+  id uuid [pk]
+  activity_region_verified boolean [not null]
+  role varchar(20) [not null, note: 'USER, MASTER']
+  status varchar(20) [not null, note: 'ACTIVE, SUSPENDED, DELETED']
+  activity_region varchar(50) [not null, note: 'SEOUL_GANGNAM, SEOUL_GANGDONG, SEOUL_GANGBUK, SEOUL_GANGSEO, SEOUL_GWANAK, SEOUL_GWANGJIN, SEOUL_GURO, SEOUL_GEUMCHEON, SEOUL_NOWON, SEOUL_DOBONG, SEOUL_DONGDAEMUN, SEOUL_DONGJAK, SEOUL_MAPO, SEOUL_SEODAEMUN, SEOUL_SEOCHO, SEOUL_SEONGDONG, SEOUL_SEONGBUK, SEOUL_SONGPA, SEOUL_YANGCHEON, SEOUL_YEONGDEUNGPO, SEOUL_YONGSAN, SEOUL_EUNPYEONG, SEOUL_JONGNO, SEOUL_JUNG, SEOUL_JUNGNANG']
+  nickname varchar(50) [not null]
+  email varchar(255) [not null, unique]
+  password varchar(255) [not null]
+  created_at timestamp(6) [not null]
+  deleted_at timestamp(6)
+  updated_at timestamp(6) [not null]
+  created_by uuid
+  deleted_by uuid
+  updated_by uuid
+}
+
+Table studies [headercolor: #3465A4] {
+  id uuid [pk]
+  leader_member_id uuid [not null]
+  max_members integer [not null]
+  status varchar(30) [not null, note: 'RECRUITING, RECRUITMENT_CLOSED, ENDED']
+  activity_region varchar(50) [not null, note: 'SEOUL_GANGNAM, SEOUL_GANGDONG, SEOUL_GANGBUK, SEOUL_GANGSEO, SEOUL_GWANAK, SEOUL_GWANGJIN, SEOUL_GURO, SEOUL_GEUMCHEON, SEOUL_NOWON, SEOUL_DOBONG, SEOUL_DONGDAEMUN, SEOUL_DONGJAK, SEOUL_MAPO, SEOUL_SEODAEMUN, SEOUL_SEOCHO, SEOUL_SEONGDONG, SEOUL_SEONGBUK, SEOUL_SONGPA, SEOUL_YANGCHEON, SEOUL_YEONGDEUNGPO, SEOUL_YONGSAN, SEOUL_EUNPYEONG, SEOUL_JONGNO, SEOUL_JUNG, SEOUL_JUNGNANG']
+  title varchar(100) [not null]
+  description varchar(5000) [not null]
+  created_at timestamp(6) [not null]
+  deleted_at timestamp(6)
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  deleted_by uuid
+  updated_by uuid [not null]
+}
+
+Table study_members [headercolor: #3465A4] {
+  id uuid [pk]
+  member_id uuid [not null]
+  study_id uuid [not null]
+  status varchar(30) [not null, note: 'PENDING_APPROVAL, ACTIVE, REJECTED, LEFT, COMPLETE, CANCELED']
+  application_message varchar(255)
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+}
+
+
+// 모임 · 투표
+Table meeting [headercolor: #008572] {
+  id uuid [pk]
+  branch_id uuid [not null]
+  study_id uuid [not null]
+  majority_approved boolean
+  end_at timestamp(6) [not null]
+  max_cost_per_person bigint [not null]
+  response_closed_at timestamp(6)
+  response_deadline_at timestamp(6)
+  start_at timestamp(6) [not null]
+  status varchar(30) [not null, note: 'PROPOSED, CONFIRMED, CANCELED']
+  title varchar(100) [not null]
+  description varchar(5000)
+  cancellation_reason varchar(255) [note: 'RESERVATION_NOT_CONFIRMED, LEGACY_PROPOSAL']
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+}
+
+Table meeting_participant [headercolor: #008572] {
+  id uuid [pk]
+  meeting_id uuid [not null]
+  member_id uuid [not null]
+  study_member_id uuid [not null]
+  excluded_at_closure boolean [not null]
+  created_at timestamp(6) [not null]
+  created_by uuid [not null]
+
+  indexes {
+    (meeting_id, member_id) [unique, name: 'uk_meeting_participant_meeting_member']
+  }
+}
+
+Table meeting_rsvp [headercolor: #008572] {
+  id uuid [pk]
+  meeting_id uuid [not null]
+  member_id uuid [not null]
+  reason varchar(255)
+  status varchar(255) [not null, note: 'ATTENDING, NOT_ATTENDING']
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+
+  indexes {
+    (meeting_id, member_id) [unique, name: 'uk_meeting_rsvp_meeting_member']
+  }
+}
+
+
+// 공간 · 예약
+Table branches [headercolor: #BA6127] {
+  id uuid [pk]
+  name varchar(100) [not null]
+  address varchar(255) [not null]
+  status varchar(255) [not null, note: 'ACTIVE, INACTIVE']
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+}
+
+Table rooms [headercolor: #BA6127] {
+  id uuid [pk]
+  branch_id uuid [not null]
+  capacity integer [not null]
+  hourly_rate bigint [not null]
+  name varchar(100) [not null]
+  status varchar(255) [not null, note: 'ACTIVE, INACTIVE']
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+
+  indexes {
+    (branch_id, name) [unique, name: 'uk_rooms_branch_id_name']
+  }
+}
+
+Table reservation [headercolor: #BA6127] {
+  id uuid [pk]
+  meeting_id uuid [not null, unique]
+  room_id uuid [not null]
+  end_at timestamp(6) [not null]
+  hourly_rate bigint [not null]
+  start_at timestamp(6) [not null]
+  total_amount bigint [not null]
+  reservation_status varchar(255) [not null, note: 'CONFIRMED, CANCELED']
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+}
+
+Table reservation_participant [headercolor: #BA6127] {
+  id uuid [pk]
+  member_id uuid [not null]
+  reservation_id uuid [not null]
+  amount bigint [not null]
+  created_at timestamp(6) [not null]
+  created_by uuid [not null]
+
+  indexes {
+    (reservation_id, member_id) [unique, name: 'uk_reservation_participant_reservation_member']
+  }
+}
+
+
+// QR · 출결
+Table reservation_qr_management [headercolor: #7752AB] {
+  id uuid [pk]
+  delegate_participant_id uuid
+  operator_participant_id uuid
+  reservation_id uuid [not null, unique]
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid [not null]
+  updated_by uuid [not null]
+}
+
+Table reservation_qr_code [headercolor: #7752AB] {
+  id uuid [pk]
+  issued_by_participant_id uuid [not null]
+  reservation_id uuid [not null]
+  expired_at timestamp(6) [not null]
+  issued_at timestamp(6) [not null]
+  token_hash varchar(64) [not null, unique]
+}
+
+Table reservation_attendance_grant [headercolor: #7752AB] {
+  id uuid [pk]
+  reservation_participant_id uuid [not null]
+  expires_at timestamp(6) [not null]
+  issued_at timestamp(6) [not null]
+  used_at timestamp(6)
+  token_hash varchar(64) [not null, unique]
+  action varchar(255) [not null, note: 'CHECK_IN, CHECK_OUT']
+}
+
+Table reservation_attendance [headercolor: #7752AB] {
+  id uuid [pk]
+  reservation_participant_id uuid [not null, unique]
+  checked_in_at timestamp(6) [not null]
+  checked_out_at timestamp(6)
+}
+
+
+// MC 지갑
+Table wallet [headercolor: #AD3862] {
+  id uuid [pk]
+  member_id uuid [not null, unique]
+  balance bigint [not null]
+  created_at timestamp(6) [not null]
+  updated_at timestamp(6) [not null]
+  created_by uuid
+  updated_by uuid
+}
+
+Table wallet_transaction [headercolor: #AD3862] {
+  id uuid [pk]
+  reference_id uuid [not null, note: '예약 차감과 반환에는 예약 ID, 충전에는 충전 참조 ID 사용']
+  wallet_id uuid [not null]
+  amount bigint [not null]
+  balance_after bigint [not null]
+  idempotency_key varchar(255) [not null, unique]
+  wallet_transaction_type varchar(255) [not null, note: 'PAYMENT_CHARGE, RESERVATION_DEBIT, RESERVATION_RETURN']
+  created_at timestamp(6) [not null]
+  created_by uuid
+}
+
+// 서비스 코드 기준 논리 관계
+Ref: members.id < studies.leader_member_id
+Ref: members.id < study_members.member_id
+Ref: studies.id < study_members.study_id
+Ref: branches.id < meeting.branch_id
+Ref: studies.id < meeting.study_id
+Ref: meeting.id < meeting_participant.meeting_id
+Ref: members.id < meeting_participant.member_id
+Ref: study_members.id < meeting_participant.study_member_id
+Ref: meeting.id < meeting_rsvp.meeting_id
+Ref: members.id < meeting_rsvp.member_id
+Ref: branches.id < rooms.branch_id
+Ref: meeting.id - reservation.meeting_id
+Ref: rooms.id < reservation.room_id
+Ref: members.id < reservation_participant.member_id
+Ref: reservation.id < reservation_participant.reservation_id
+Ref: reservation_participant.id < reservation_qr_management.delegate_participant_id
+Ref: reservation_participant.id < reservation_qr_management.operator_participant_id
+Ref: reservation.id - reservation_qr_management.reservation_id
+Ref: reservation_participant.id < reservation_qr_code.issued_by_participant_id
+Ref: reservation.id < reservation_qr_code.reservation_id
+Ref: reservation_participant.id < reservation_attendance_grant.reservation_participant_id
+Ref: reservation_participant.id - reservation_attendance.reservation_participant_id
+Ref: members.id - wallet.member_id
+Ref: wallet.id < wallet_transaction.wallet_id
