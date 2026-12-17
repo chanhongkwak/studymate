@@ -182,10 +182,11 @@ $me | Select-Object id, nickname
 | Windows 로컬 회귀 테스트 · 2026-12-14 | 269개 통과, 실패·건너뜀 0개. PostgreSQL 통합 테스트 201개 포함 |
 | GitHub Actions · [PR #106](https://github.com/chanhongkwak/studymate/pull/106) | Ubuntu에서 테스트와 JAR 빌드 성공, 병합 후 `main` CI 성공 |
 | Render 배포 API | 모임 참석 투표 및 마감, 예약 재요청 시 추가 차감 방지, 별도 예약 취소와 전액 환불 확인 |
+| [Render QR 출결 검증](docs/attendance-validation.md) · 2026-12-17 | QR 담당자 1명과 스터디원 2명의 입실·퇴실 기록을 각 계정으로 다시 조회해 **3명 모두 정상 출석(`PRESENT`)** 확인 |
 
 로컬 HTML 리포트는 `build/reports/tests/test/index.html`에서 확인할 수 있습니다.
 
-QR 입실·퇴실의 정상 흐름은 통합 테스트로 검증했습니다. 배포 환경에서는 예약 시간 전 QR 열기 차단까지 확인했고, 실제 예약 시간의 입실·퇴실은 아직 검증하지 않았습니다.
+배포 환경에서 예약 시간 전 QR 열기가 차단되는지 먼저 확인했습니다. 정상 출결은 별도 테스트 모임과 예약의 시간을 당일 22~23시(KST)로 조정해 검증했습니다. 입실·퇴실 시각은 배포 API가 실제 요청을 받은 시각에 기록했습니다.
 
 ## 문제 해결 기록
 
