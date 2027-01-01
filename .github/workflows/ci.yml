@@ -31,7 +31,7 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Run all tests
+      - name: Run regression tests and verify PostgreSQL lock scenarios
         shell: pwsh
         run: ./scripts/test-mvp.ps1 -IncludeRegression
 
